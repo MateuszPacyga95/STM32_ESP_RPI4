@@ -116,12 +116,12 @@ char tx_buffer[64];
 
 
   BME680_SetMode(&bme680, BME680_FORCED_MODE); // Set BME680 to forced mode
-  BME680_SetTemperatureOversampling(&bme680, BME680_T_OVERSAMPLING_1X); // Set temperature oversampling to 1x
-  BME680_SetPressureOversampling(&bme680, 4U); // Set pressure oversampling to 4x
- BME680_SetHumidityOversampling(&bme680, 4U);
+  BME680_SetTemperatureOversampling(&bme680, BME680_OVERSAMPLING_1X); // Set temperature oversampling to 1x
+  BME680_SetPressureOversampling(&bme680, BME680_OVERSAMPLING_4X); // Set pressure oversampling to 4x
+ BME680_SetHumidityOversampling(&bme680, BME680_OVERSAMPLING_4X);
   BME680_ReadTemperature(&bme680, &temperature); // Read temperature from BME680
   /* USER CODE END 2 */
-
+  const char test_frame[] = "TEMP:nan\n";
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1)
@@ -138,7 +138,11 @@ char tx_buffer[64];
                    (unsigned long)temperature,
                    (unsigned long)hum,
                    (unsigned long)press);
-    HAL_UART_Transmit(&huart2, (uint8_t *)tx_buffer, len, 100);
+    HAL_UART_Transmit(&huart2,
+                  (uint8_t *)tx_buffer,
+                  sizeof(tx_buffer) - 1U,
+                  100);
+//     HAL_UART_Transmit(&huart2, "TEMP:ABC", 10, 100);
 //    char temp_str[20];
 
 
