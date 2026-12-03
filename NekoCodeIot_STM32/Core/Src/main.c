@@ -27,6 +27,7 @@
 /* USER CODE BEGIN Includes */
 #include <stdio.h>
 #include "bme680.h"
+#include "bme680_spi.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -104,7 +105,8 @@ int main(void)
   /* USER CODE BEGIN 2 */
   uint8_t message[] = "HELLO\r\n";
   uint32_t raw_pressure = 415328;
-char tx_buffer[64];
+  char tx_buffer[64];
+  const char tx_bufferError[] = "BME680 initialization error\r\n";
 
 
   
@@ -115,17 +117,21 @@ char tx_buffer[64];
       .delay_cb = BME680_HAL_DelayCallback,
   };
 
-  BME680_Init(&bme680, &bme680_config); // Initialize BME680 with SPI callbacks
+  if (BME680_Init(&bme680, &bme680_config) != BME680_OK) {
+      // Handle initialization error
+         HAL_UART_Transmit(&huart2,(uint8_t *)tx_bufferError,sizeof(tx_bufferError) - 1U, 100);
+         Error_Handler();
+  } // Initialize BME680 with SPI callbacks
 
 
 
 
-
-
-  BME680_SetMode(&bme680, BME680_FORCED_MODE); // Set BME680 to forced mode
+  BME680_SetMode(&bme680, BME680_SLEEP_MODE);
+  BME680_SetHumidityOversampling(&bme680, BME680_OVERSAMPLING_4X);
   BME680_SetTemperatureOversampling(&bme680, BME680_OVERSAMPLING_1X); // Set temperature oversampling to 1x
   BME680_SetPressureOversampling(&bme680, BME680_OVERSAMPLING_4X); // Set pressure oversampling to 4x
- BME680_SetHumidityOversampling(&bme680, BME680_OVERSAMPLING_4X);
+  BME680_SetMode(&bme680, BME680_FORCED_MODE); // Set BME680 to forced mode
+  HAL_Delay(108); // Wait for the sensor to settle after setting the mode
   BME680_ReadTemperature(&bme680, &temperature); // Read temperature from BME680
   /* USER CODE END 2 */
   const char test_frame[] = "TEMP:nan\n";
@@ -133,8 +139,9 @@ char tx_buffer[64];
   /* USER CODE BEGIN WHILE */
   while (1)
   {//TEST
-	 BME680_SetMode(&bme680, BME680_FORCED_MODE); // Set BME680 to forced mode
-    BME680_SetPressureOversampling(&bme680, 4U); // Set pressure oversampling to 4x
+	 
+    
+    BME680_SetMode(&bme680, BME680_FORCED_MODE); // Set BME680 to forced mode
     HAL_Delay(108);
     BME680_ReadTemperature(&bme680, &temperature); // Read temperature from BME680
     BME680_ReadHumidity(&bme680, &hum); // Read temperature from BME680
@@ -144,52 +151,13 @@ char tx_buffer[64];
                    "TEMP:%lu\nHUM:%lu\nPRESS:%lu\nGAS:%lu\n",
                    (unsigned long)temperature,
                    (unsigned long)hum,
-                   (unsigned long)press);
-    HAL_UART_Transmit(&huart2,
-                  (uint8_t *)tx_buffer,
-                  sizeof(tx_buffer) - 1U,
-                  100);
-//     HAL_UART_Transmit(&huart2, "TEMP:ABC", 10, 100);
-//    char temp_str[20];
+                   (unsigned long)press,
+                   (unsigned long)gas_raw);
+    HAL_UART_Transmit(&huart2, (uint8_t *)tx_buffer, len, 100);
 
 
 
 
-	  //extern SPI_HandleTypeDef hspi1;
-	  //
-	  //#define BME680_CS_GPIO_Port GPIOB
-	  //#define BME680_CS_Pin GPIO_PIN_6
-	  //#define BME680_REG_ID               0x50
-	  //
-	  //
-	  //HAL_StatusTypeDef BME680_ReadChipID(uint8_t *chip_id)
-	  //{
-	  //    if(chip_id == NULL)
-	  //    {
-	  //        return HAL_ERROR; // Return error if chip_id pointer is NULL
-	  //    }
-	  //
-	  //    uint8_t tx[2] = {BME680_REG_ID | 0x80, 0}   ; // Set MSB for read operation
-	  //    uint8_t rx[2] = {0}; // Buffer to store received data
-	  //
-	  //    HAL_GPIO_WritePin(BME680_CS_GPIO_Port, BME680_CS_Pin, GPIO_PIN_RESET); // Set CS low
-	  //
-	  //    HAL_Delay(1); // Short delay to ensure CS is stable
-	  //    if(HAL_SPI_TransmitReceive(&hspi1, &tx, &rx, 2, HAL_MAX_DELAY) != HAL_OK) // Transmit register address and receive chip ID
-	  //    {
-	  //        HAL_GPIO_WritePin(BME680_CS_GPIO_Port, BME680_CS_Pin, GPIO_PIN_SET); // Set CS high
-	  //        return HAL_ERROR;
-	  //    }
-	  //
-	  //    // 5. Ustaw CS na HIGH
-	  //    HAL_GPIO_WritePin(BME680_CS_GPIO_Port, BME680_CS_Pin, GPIO_PIN_SET); // Set CS high
-	  //    // 6. Zwróć status komunikacji
-	  //    *chip_id = rx[1]; // Extract the chip ID from the received data
-	  //    return HAL_OK;
-	  //}
-//    HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_RESET);
-//    HAL_Delay(500); // Delay for 500 ms
-//    HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_SET);
 
     /* USER CODE END WHILE */
 

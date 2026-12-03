@@ -79,18 +79,6 @@ typedef struct BME680_HandleTypeDef
         int16_t par_p9;
         uint8_t par_p10;
     } BME680_HandleTypeDef;
-/* Ready-to-use STM32 HAL callbacks for BME680_Config. */
-BME680_Status BME680_SPI_ReadCallback(BME680_HandleTypeDef *bme680,
-                                      uint8_t regAddr,
-                                      uint8_t *retValue);
-BME680_Status BME680_SPI_WriteCallback(BME680_HandleTypeDef *bme680,
-                                       uint8_t regAddr,
-                                       uint8_t value);
-void BME680_HAL_DelayCallback(uint32_t delay_ms);
-
-
-
-
 typedef struct
 {
     uint16_t gas_raw;   /* 10-bit gas ADC: 0..1023 */
