@@ -108,7 +108,14 @@ char tx_buffer[64];
 
 
   
-  BME680_Init(&bme680, &hspi2); // Initialize BME680 with SPI handle and I2C address
+  const BME680_Config bme680_config = {
+      .user_context = &hspi2,
+      .read_cb_8 = BME680_SPI_ReadCallback,
+      .write_cb_8 = BME680_SPI_WriteCallback,
+      .delay_cb = BME680_HAL_DelayCallback,
+  };
+
+  BME680_Init(&bme680, &bme680_config); // Initialize BME680 with SPI callbacks
 
 
 

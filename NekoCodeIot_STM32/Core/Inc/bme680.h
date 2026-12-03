@@ -31,9 +31,25 @@ typedef enum
     BME680_ERROR = 1
 } BME680_Status;
 
+struct BME680_HandleTypeDef;
+
+typedef void (*BME680_DelayCallback)(uint32_t delay_ms);
+typedef BME680_Status (*BME680_ReadCallback)(struct BME680_HandleTypeDef *bme680, uint8_t tx, uint8_t *retValue);
+typedef BME680_Status (*BME680_WriteCallback)(struct BME680_HandleTypeDef *bme680, uint8_t regAddr, uint8_t value);
+
+typedef struct BME680_Config
+{
+    void *user_context;
+    BME680_ReadCallback read_cb_8;
+    BME680_WriteCallback write_cb_8;
+    BME680_DelayCallback delay_cb;
+
+
+}BME680_Config;
+
 typedef struct BME680_HandleTypeDef
     {
-        SPI_HandleTypeDef *hspi;
+        BME680_Config config;
         uint8_t address;
         int32_t t_fine;
         
@@ -49,7 +65,7 @@ typedef struct BME680_HandleTypeDef
         int8_t par_h5;
         uint8_t par_h6;
         int8_t par_h7;
-        int8_t par_wwwwh1;
+        int8_t par_gh1;
         int16_t par_gh2;
         int8_t par_gh3;
         uint16_t par_p1;
@@ -62,10 +78,16 @@ typedef struct BME680_HandleTypeDef
         int16_t par_p8;
         int16_t par_p9;
         uint8_t par_p10;
-        BME680_Status (*read_cb_8)(struct BME680_HandleTypeDef *bme680, uint8_t tx, uint8_t *retValue);
-        BME680_Status (*write_cb_8)(struct BME680_HandleTypeDef *bme680, uint8_t regAddr, uint8_t value);
-        void(*delay_cb)(uint32_t delay_ms);
     } BME680_HandleTypeDef;
+/* Ready-to-use STM32 HAL callbacks for BME680_Config. */
+BME680_Status BME680_SPI_ReadCallback(BME680_HandleTypeDef *bme680,
+                                      uint8_t regAddr,
+                                      uint8_t *retValue);
+BME680_Status BME680_SPI_WriteCallback(BME680_HandleTypeDef *bme680,
+                                       uint8_t regAddr,
+                                       uint8_t value);
+void BME680_HAL_DelayCallback(uint32_t delay_ms);
+
 
 
 
@@ -77,7 +99,7 @@ typedef struct
     uint8_t heat_stab;  /* 0 lub 1 */
 } BME680_GasSample;
 
-BME680_Status BME680_Init(BME680_HandleTypeDef *bme680, SPI_HandleTypeDef *hspi);
+BME680_Status BME680_Init(BME680_HandleTypeDef *bme680, const BME680_Config *config);
 BME680_Status BME680_SetMode(BME680_HandleTypeDef *bme680, BME680_Mode mode);
 BME680_Status BME680_ReadTemperature(BME680_HandleTypeDef *bme680, int32_t *temperature);
 BME680_Status BME680_ReadHumidity(BME680_HandleTypeDef *bme680, int32_t *humidity);

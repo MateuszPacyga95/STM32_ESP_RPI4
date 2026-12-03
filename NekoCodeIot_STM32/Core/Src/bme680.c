@@ -82,9 +82,10 @@ static BME680_Status writeSpiRegister(BME680_HandleTypeDef *bme680, uint8_t regA
 static BME680_Status writeSpiRegisterRaw(SPI_HandleTypeDef* spiHandle, uint8_t regAddr, uint8_t value);
 static BME680_Status setSpiMemoryPage(SPI_HandleTypeDef* spiHandle, uint8_t regAddr);
 static BME680_Status readSpi8bitRegister(BME680_HandleTypeDef *bme680, uint8_t regAddress, uint8_t *outValue);
-static BME680_Status readSpi16bitRegister(SPI_HandleTypeDef* spiHandle, uint8_t regAddress, uint16_t *outValue);
-static BME680_Status readSpiRegister16LE(SPI_HandleTypeDef* spiHandle, uint8_t regAddress, uint16_t *outValue);
-static BME680_Status readSpiAdc20Bit(SPI_HandleTypeDef* spiHandle, uint8_t regAddress, uint32_t *outValue);
+static BME680_Status BME680_ReadRegister16BE(BME680_HandleTypeDef *bme680, uint8_t regAddress, uint16_t *outValue);
+static BME680_Status BME680_ReadRegister16LE(BME680_HandleTypeDef *bme680, uint8_t regAddress, uint16_t *outValue);
+static BME680_Status BME680_ReadRegister20(BME680_HandleTypeDef *bme680, uint8_t regAddress, uint32_t *outValue);
+static SPI_HandleTypeDef *BME680_GetSpiHandle(BME680_HandleTypeDef *bme680);
 static void BME680_Wait(BME680_HandleTypeDef *bme680, uint32_t delayMs);
 static BME680_Status BME680_WriteRegister8(BME680_HandleTypeDef *bme680,  uint8_t regAddr, uint8_t value);
 static BME680_Status BME680_ReadRegister8(BME680_HandleTypeDef *bme680,uint8_t reg, uint8_t *data);
@@ -94,14 +95,12 @@ static bool BME680_IsOversamplingValid(BME680_Oversampling oversampling);
 
 
 
-BME680_Status BME680_Init(BME680_HandleTypeDef *bme680, SPI_HandleTypeDef *hspi)
+BME680_Status BME680_Init(BME680_HandleTypeDef *bme680, const BME680_Config *config)
 {
-    if (bme680 == NULL || hspi == NULL) {
+    if (bme680 == NULL || config == NULL || config->read_cb_8 == NULL || config->write_cb_8 == NULL || config->delay_cb == NULL) {
         return BME680_ERROR;
     }
-    bme680->delay_cb = HAL_Delay;
-    bme680->read_cb_8 = readSpi8bitRegister;
-    bme680->write_cb_8 = writeSpiRegister;
+    bme680->config = *config;
     uint8_t chip_id = 0;
     uint16_t raw_t2 = 0;
     uint8_t raw_t3 = 0;
@@ -121,7 +120,7 @@ BME680_Status BME680_Init(BME680_HandleTypeDef *bme680, SPI_HandleTypeDef *hspi)
     uint8_t raw_h5 = 0;
     uint8_t raw_h7= 0;
 
-    bme680->hspi = hspi;
+
 
     if (BME680_OK != BME680_ReadRegister8(bme680, BME680_REG_ID, &chip_id)) {
         return BME680_ERROR;
@@ -129,10 +128,10 @@ BME680_Status BME680_Init(BME680_HandleTypeDef *bme680, SPI_HandleTypeDef *hspi)
     if (chip_id != 0x61U) {
         return BME680_ERROR;
     }
-    if (BME680_OK != readSpiRegister16LE(bme680->hspi, BME680_CDM_T1, &bme680->par_t1)) {
+    if (BME680_OK != BME680_ReadRegister16LE(bme680, BME680_CDM_T1, &bme680->par_t1)) {
         return BME680_ERROR;
     }
-    if (BME680_OK != readSpiRegister16LE(bme680->hspi, BME680_CDM_T2, &raw_t2)) {
+    if (BME680_OK != BME680_ReadRegister16LE(bme680, BME680_CDM_T2, &raw_t2)) {
         return BME680_ERROR;
     }
     bme680->par_t2 = (int16_t)raw_t2;
@@ -142,10 +141,10 @@ BME680_Status BME680_Init(BME680_HandleTypeDef *bme680, SPI_HandleTypeDef *hspi)
     }
     bme680->par_t3 = (int8_t)raw_t3;
 
-    if (BME680_OK != readSpiRegister16LE(bme680->hspi, BME680_CDM_P1, &bme680->par_p1)) {
+    if (BME680_OK != BME680_ReadRegister16LE(bme680, BME680_CDM_P1, &bme680->par_p1)) {
         return BME680_ERROR;
     }
-    if (BME680_OK != readSpiRegister16LE(bme680->hspi, BME680_CDM_P2, &raw_p2)) {
+    if (BME680_OK != BME680_ReadRegister16LE(bme680, BME680_CDM_P2, &raw_p2)) {
         return BME680_ERROR;
     }
     bme680->par_p2 = (int16_t)raw_p2;
@@ -155,12 +154,12 @@ BME680_Status BME680_Init(BME680_HandleTypeDef *bme680, SPI_HandleTypeDef *hspi)
     }
     bme680->par_p3 = (int8_t)raw_p3;
 
-    if (BME680_OK != readSpiRegister16LE(bme680->hspi, BME680_CDM_P4, &raw_p4)) {
+    if (BME680_OK != BME680_ReadRegister16LE(bme680, BME680_CDM_P4, &raw_p4)) {
         return BME680_ERROR;
     }
     bme680->par_p4 = (int16_t)raw_p4;
 
-    if (BME680_OK != readSpiRegister16LE(bme680->hspi, BME680_CDM_P5, &raw_p5)) {
+    if (BME680_OK != BME680_ReadRegister16LE(bme680, BME680_CDM_P5, &raw_p5)) {
         return BME680_ERROR;
     }
     bme680->par_p5 = (int16_t)raw_p5;
@@ -173,12 +172,12 @@ BME680_Status BME680_Init(BME680_HandleTypeDef *bme680, SPI_HandleTypeDef *hspi)
     }
     bme680->par_p7 = (int8_t)raw_p7;
 
-    if (BME680_OK != readSpiRegister16LE(bme680->hspi, BME680_CDM_P8, &raw_p8)) {
+    if (BME680_OK != BME680_ReadRegister16LE(bme680, BME680_CDM_P8, &raw_p8)) {
         return BME680_ERROR;
     }
     bme680->par_p8 = (int16_t)raw_p8;
 
-    if (BME680_OK != readSpiRegister16LE(bme680->hspi, BME680_CDM_P9, &raw_p9)) {
+    if (BME680_OK != BME680_ReadRegister16LE(bme680, BME680_CDM_P9, &raw_p9)) {
         return BME680_ERROR;
     }
     bme680->par_p9 = (int16_t)raw_p9;
@@ -342,16 +341,16 @@ BME680_Status BME680_SetPressureOversampling(BME680_HandleTypeDef *bme680, BME68
 
 BME680_Status BME680_ReadTemperature(BME680_HandleTypeDef *bme680, int32_t *temperature)
 {
-    if (bme680 == NULL || temperature == NULL || bme680->hspi == NULL) {
+    if (bme680 == NULL || temperature == NULL) {
         return BME680_ERROR;
     }
     uint32_t rawTemperatureAdc = 0;
 
-    if (BME680_OK != readSpiAdc20Bit(bme680->hspi, BME680_REG_TEMP_MSB, &rawTemperatureAdc)) {
+    if (BME680_OK != BME680_ReadRegister20(bme680, BME680_REG_TEMP_MSB, &rawTemperatureAdc)) {
         return BME680_ERROR;
     }
 
-    /* readSpiAdc20Bit already returns the 20-bit ADC value. */
+    /* BME680_ReadRegister20 already returns the 20-bit ADC value. */
     int64_t var1 = ((int32_t)rawTemperatureAdc >> 3) - ((int32_t)bme680->par_t1 << 1);
     int64_t var2 = ((int64_t)var1 * (int32_t)bme680->par_t2) >> 11;
     int64_t var3 = (((int64_t)var1 >> 1) * (var1 >> 1)) >> 12;
@@ -368,7 +367,7 @@ BME680_Status BME680_ReadTemperature(BME680_HandleTypeDef *bme680, int32_t *temp
 
 BME680_Status BME680_ReadHumidity(BME680_HandleTypeDef *bme680, int32_t *humidity)
 {
-    if (bme680 == NULL || humidity == NULL || bme680->hspi == NULL) {
+    if (bme680 == NULL || humidity == NULL) {
         return BME680_ERROR;
     }
 
@@ -383,7 +382,7 @@ BME680_Status BME680_ReadHumidity(BME680_HandleTypeDef *bme680, int32_t *humidit
     int32_t temp_scaled;
     int32_t calc_hum;
 
-    if (BME680_OK != readSpi16bitRegister(bme680->hspi, BME680_REG_HUM_MSB, &rawHumidityAdc)) {
+    if (BME680_OK != BME680_ReadRegister16BE(bme680, BME680_REG_HUM_MSB, &rawHumidityAdc)) {
         return BME680_ERROR;
     }
 
@@ -415,8 +414,7 @@ BME680_Status BME680_ReadPressure(
     BME680_HandleTypeDef *bme680,
     int32_t *pressure)
 {
-    if (bme680 == NULL || pressure == NULL ||
-        bme680->hspi == NULL) {
+    if (bme680 == NULL || pressure == NULL) {
         return BME680_ERROR;
     }
 
@@ -427,9 +425,7 @@ BME680_Status BME680_ReadPressure(
     int64_t calc_pres;
 
     /* Odczyt 20-bitowego RAW ciśnienia */
-    if (readSpiAdc20Bit(
-            bme680->hspi,
-            BME680_REG_PRESS_MSB,
+    if (BME680_ReadRegister20(bme680, BME680_REG_PRESS_MSB,
             &rawPressureAdc) != BME680_OK) {
         return BME680_ERROR;
     }
@@ -519,7 +515,7 @@ BME680_Status BME680_ReadGasRaw(BME680_HandleTypeDef *bme680,uint16_t *gas_raw)
         return BME680_ERROR;
     }
 
-    if (BME680_OK != readSpi16bitRegister(bme680->hspi,  BME680_GAS_R_MSB, &adc_gas)) {
+    if (BME680_OK != BME680_ReadRegister16BE(bme680,  BME680_GAS_R_MSB, &adc_gas)) {
         return BME680_ERROR;
     }
     *gas_raw = (adc_gas >> 6);
@@ -529,171 +525,125 @@ BME680_Status BME680_ReadGasRaw(BME680_HandleTypeDef *bme680,uint16_t *gas_raw)
 
 
 
-static BME680_Status readSpi8bitRegister(BME680_HandleTypeDef *bme680, uint8_t regAddress, uint8_t *outValue)
+static SPI_HandleTypeDef *BME680_GetSpiHandle(BME680_HandleTypeDef *bme680)
 {
+    if (bme680 == NULL || bme680->config.user_context == NULL) {
+        return NULL;
+    }
+
+    return (SPI_HandleTypeDef *)bme680->config.user_context;
+}
+
+void BME680_HAL_DelayCallback(uint32_t delay_ms)
+{
+    HAL_Delay(delay_ms);
+}
+
+BME680_Status BME680_SPI_ReadCallback(BME680_HandleTypeDef *bme680,
+                                      uint8_t regAddr,
+                                      uint8_t *retValue)
+{
+    return readSpi8bitRegister(bme680, regAddr, retValue);
+}
+
+BME680_Status BME680_SPI_WriteCallback(BME680_HandleTypeDef *bme680,
+                                       uint8_t regAddr,
+                                       uint8_t value)
+{
+    return writeSpiRegister(bme680, regAddr, value);
+}
+
+static BME680_Status readSpi8bitRegister(BME680_HandleTypeDef *bme680,
+                                         uint8_t regAddress,
+                                         uint8_t *outValue)
+{
+    SPI_HandleTypeDef *spiHandle = BME680_GetSpiHandle(bme680);
     uint8_t rxByte = 0;
 
-    if(bme680 == NULL || outValue == NULL)
-    {
+    if (spiHandle == NULL || outValue == NULL) {
         return BME680_ERROR;
     }
 
     if (regAddress != BME680_REG_STATUS &&
-        BME680_OK != setSpiMemoryPage(bme680->hspi, regAddress)) {
+        BME680_OK != setSpiMemoryPage(spiHandle, regAddress)) {
         return BME680_ERROR;
     }
     regAddress |= 0x80U;
 
     HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_RESET);
-    HAL_Delay(1);
-    if (HAL_SPI_Transmit(bme680->hspi, &regAddress, 1, HAL_MAX_DELAY) != HAL_OK) {
+    BME680_Wait(bme680, 1U);
+    if (HAL_SPI_Transmit(spiHandle, &regAddress, 1, HAL_MAX_DELAY) != HAL_OK) {
         HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_SET);
         return BME680_ERROR;
     }
-    if (HAL_SPI_Receive(bme680->hspi, &rxByte, 1, HAL_MAX_DELAY) != HAL_OK) {
+    if (HAL_SPI_Receive(spiHandle, &rxByte, 1, HAL_MAX_DELAY) != HAL_OK) {
         HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_SET);
         return BME680_ERROR;
     }
-    HAL_Delay(1);
+    BME680_Wait(bme680, 1U);
     HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_SET);
 
     *outValue = rxByte;
     return BME680_OK;
 }
 
-
-//static BME680_Status readSpi10bitRegister(SPI_HandleTypeDef* spiHandle, uint8_t regAddress, uint16_t *outValue)
-//{
-//    uint8_t rxBuffer[2] = {0};
-//
-//    if(spiHandle == NULL || outValue == NULL)
-//    {
-//        return BME680_ERROR;
-//    }
-//
-//    if (regAddress != BME680_REG_STATUS &&
-//        BME680_OK != setSpiMemoryPage(spiHandle, regAddress)) {
-//        return BME680_ERROR;
-//    }
-//    regAddress |= 0x80U;
-//
-//    HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_RESET);
-//    HAL_Delay(1);
-//    if (HAL_SPI_Transmit(spiHandle, &regAddress, 1, HAL_MAX_DELAY) != HAL_OK) {
-//        HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_SET);
-//        return BME680_ERROR;
-//    }
-//    if (HAL_SPI_Receive(spiHandle, rxBuffer, 2, HAL_MAX_DELAY) != HAL_OK) {
-//        HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_SET);
-//        return BME680_ERROR;
-//    }
-//    HAL_Delay(1);
-//    HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_SET);
-//
-//    *outValue = (uint16_t)rxBuffer[0] << 8 | ((uint16_t)rxBuffer[1]>>6);
-//    return BME680_OK;
-//}
-
-static BME680_Status readSpi16bitRegister(SPI_HandleTypeDef* spiHandle, uint8_t regAddress, uint16_t *outValue)
+static BME680_Status BME680_ReadRegister16BE(BME680_HandleTypeDef *bme680,
+                                             uint8_t regAddress,
+                                             uint16_t *outValue)
 {
-    uint8_t rxBuffer[2] = {0};
+    uint8_t msb = 0;
+    uint8_t lsb = 0;
 
-    if(spiHandle == NULL || outValue == NULL)
-    {
+    if (outValue == NULL ||
+        BME680_ReadRegister8(bme680, regAddress, &msb) != BME680_OK ||
+        BME680_ReadRegister8(bme680, (uint8_t)(regAddress + 1U), &lsb) != BME680_OK) {
         return BME680_ERROR;
     }
 
-    if (regAddress != BME680_REG_STATUS &&
-        BME680_OK != setSpiMemoryPage(spiHandle, regAddress)) {
-        return BME680_ERROR;
-    }
-    regAddress |= 0x80U; 
-
-    HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_RESET);
-    HAL_Delay(1);
-    if (HAL_SPI_Transmit(spiHandle, &regAddress, 1, HAL_MAX_DELAY) != HAL_OK) {
-        HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_SET);
-        return BME680_ERROR;
-    }
-    if (HAL_SPI_Receive(spiHandle, rxBuffer, 2, HAL_MAX_DELAY) != HAL_OK) {
-        HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_SET);
-        return BME680_ERROR;
-    }
-    HAL_Delay(1);
-    HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_SET);
-
-    *outValue = (uint16_t)rxBuffer[0] << 8 | ((uint16_t)rxBuffer[1] );
+    *outValue = ((uint16_t)msb << 8) | lsb;
     return BME680_OK;
 }
 
-static BME680_Status readSpiRegister16LE(SPI_HandleTypeDef* spiHandle, uint8_t regAddress, uint16_t *outValue)
+static BME680_Status BME680_ReadRegister16LE(BME680_HandleTypeDef *bme680,
+                                             uint8_t regAddress,
+                                             uint16_t *outValue)
 {
-    uint8_t rxBuffer[2] = {0};
+    uint8_t lsb = 0;
+    uint8_t msb = 0;
 
-    if(spiHandle == NULL || outValue == NULL)
-    {
+    if (outValue == NULL ||
+        BME680_ReadRegister8(bme680, regAddress, &lsb) != BME680_OK ||
+        BME680_ReadRegister8(bme680, (uint8_t)(regAddress + 1U), &msb) != BME680_OK) {
         return BME680_ERROR;
     }
 
-    if (regAddress != BME680_REG_STATUS &&
-        BME680_OK != setSpiMemoryPage(spiHandle, regAddress)) {
-        return BME680_ERROR;
-    }
-    regAddress |= 0x80U; 
-
-    HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_RESET);
-    HAL_Delay(1);
-    if (HAL_SPI_Transmit(spiHandle, &regAddress, 1, HAL_MAX_DELAY) != HAL_OK) {
-        HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_SET);
-        return BME680_ERROR;
-    }
-    if (HAL_SPI_Receive(spiHandle, rxBuffer, 2, HAL_MAX_DELAY) != HAL_OK) {
-        HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_SET);
-        return BME680_ERROR;
-    }
-    HAL_Delay(1);
-    HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_SET);
-
-    *outValue = (uint16_t)rxBuffer[1] << 8 | ((uint16_t)rxBuffer[0] );
+    *outValue = ((uint16_t)msb << 8) | lsb;
     return BME680_OK;
 }
 
-
-static BME680_Status readSpiAdc20Bit(SPI_HandleTypeDef* spiHandle, uint8_t regAddress, uint32_t *outValue)
+static BME680_Status BME680_ReadRegister20(BME680_HandleTypeDef *bme680,
+                                           uint8_t regAddress,
+                                           uint32_t *outValue)
 {
-    uint8_t rxBuffer[3] = {0};
+    uint8_t msb = 0;
+    uint8_t middle = 0;
+    uint8_t lsb = 0;
 
-    if(spiHandle == NULL || outValue == NULL)
-    {
+    if (outValue == NULL ||
+        BME680_ReadRegister8(bme680, regAddress, &msb) != BME680_OK ||
+        BME680_ReadRegister8(bme680, (uint8_t)(regAddress + 1U), &middle) != BME680_OK ||
+        BME680_ReadRegister8(bme680, (uint8_t)(regAddress + 2U), &lsb) != BME680_OK) {
         return BME680_ERROR;
     }
 
-    if (regAddress != BME680_REG_STATUS &&
-        BME680_OK != setSpiMemoryPage(spiHandle, regAddress)) {
-        return BME680_ERROR;
-    }
-    regAddress |= 0x80U;
-
-    HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_RESET);
-    HAL_Delay(1);
-    if (HAL_SPI_Transmit(spiHandle, &regAddress, 1, HAL_MAX_DELAY) != HAL_OK) {
-        HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_SET);
-        return BME680_ERROR;
-    }
-    if (HAL_SPI_Receive(spiHandle, rxBuffer, 3, HAL_MAX_DELAY) != HAL_OK) {
-        HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_SET);
-        return BME680_ERROR;
-    }
-    HAL_Delay(1);
-    HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_SET);
-
-    *outValue = ((uint32_t)rxBuffer[0] << 12) |
-                ((uint32_t)rxBuffer[1] << 4) |
-                ((uint32_t)rxBuffer[2] >> 4);
+    *outValue = ((uint32_t)msb << 12) |
+                ((uint32_t)middle << 4) |
+                ((uint32_t)lsb >> 4);
     return BME680_OK;
 }
 
-static BME680_Status setSpiMemoryPage(SPI_HandleTypeDef* spiHandle, uint8_t regAddr)
+static BME680_Status setSpiMemoryPage(SPI_HandleTypeDef *spiHandle,
+                                      uint8_t regAddr)
 {
     uint8_t pageValue = BME680_SPI_MEM_PAGE0_VALUE;
 
@@ -707,64 +657,77 @@ static BME680_Status setSpiMemoryPage(SPI_HandleTypeDef* spiHandle, uint8_t regA
     return writeSpiRegisterRaw(spiHandle, BME680_REG_STATUS, pageValue);
 }
 
-static BME680_Status writeSpiRegister(BME680_HandleTypeDef *bme680, uint8_t regAddr, uint8_t value)
+static BME680_Status writeSpiRegister(BME680_HandleTypeDef *bme680,
+                                      uint8_t regAddr,
+                                      uint8_t value)
 {
+    SPI_HandleTypeDef *spiHandle = BME680_GetSpiHandle(bme680);
+
+    if (spiHandle == NULL) {
+        return BME680_ERROR;
+    }
+
     if (regAddr != BME680_REG_STATUS &&
-        BME680_OK != setSpiMemoryPage(bme680->hspi, regAddr)) {
+        BME680_OK != setSpiMemoryPage(spiHandle, regAddr)) {
         return BME680_ERROR;
     }
 
     /* The SPI read/write bit is clear for a write transaction. */
-    return writeSpiRegisterRaw(bme680->hspi, regAddr & 0x7FU, value);
+    return writeSpiRegisterRaw(spiHandle, regAddr & 0x7FU, value);
 }
 
-static BME680_Status writeSpiRegisterRaw(SPI_HandleTypeDef* spiHandle, uint8_t regAddr, uint8_t value)
+static BME680_Status writeSpiRegisterRaw(SPI_HandleTypeDef *spiHandle,
+                                         uint8_t regAddr,
+                                         uint8_t value)
 {
     uint8_t txBuffer[2] = {regAddr, value};
 
+    if (spiHandle == NULL) {
+        return BME680_ERROR;
+    }
+
     HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_RESET);
-    HAL_Delay(1);
+    HAL_Delay(1U);
 
     if (HAL_SPI_Transmit(spiHandle, txBuffer, 2, HAL_MAX_DELAY) != HAL_OK) {
         HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_SET);
         return BME680_ERROR;
     }
 
-    HAL_Delay(1);
+    HAL_Delay(1U);
     HAL_GPIO_WritePin(SPI2_CS_GPIO_Port, SPI2_CS_Pin, GPIO_PIN_SET);
     return BME680_OK;
 }
 
-
 static void BME680_Wait(BME680_HandleTypeDef *bme680, uint32_t delayMs)
 {
-    if(bme680 == NULL || bme680->delay_cb == NULL)
-    {
+    if (bme680 == NULL || bme680->config.delay_cb == NULL) {
         return;
     }
 
-    bme680->delay_cb(delayMs);
+    bme680->config.delay_cb(delayMs);
 }
 
-static BME680_Status BME680_WriteRegister8(BME680_HandleTypeDef *bme680,  uint8_t regAddr, uint8_t value)
+static BME680_Status BME680_WriteRegister8(BME680_HandleTypeDef *bme680,
+                                           uint8_t regAddr,
+                                           uint8_t value)
 {
-    if(bme680 == NULL || bme680->write_cb_8 == NULL )
-    {
-        return BME680_ERROR; 
+    if (bme680 == NULL || bme680->config.write_cb_8 == NULL) {
+        return BME680_ERROR;
     }
 
-    return bme680->write_cb_8(bme680, regAddr, value); // Write the first byte (register address) and second byte (data) to the BME680
-
+    return bme680->config.write_cb_8(bme680, regAddr, value);
 }
 
-
-static BME680_Status BME680_ReadRegister8(BME680_HandleTypeDef *bme680,uint8_t reg, uint8_t *data)
+static BME680_Status BME680_ReadRegister8(BME680_HandleTypeDef *bme680,
+                                          uint8_t reg,
+                                          uint8_t *data)
 {
-    if (bme680 == NULL || bme680->read_cb_8 == NULL || data == NULL) {
-        return BME680_ERROR; // Return error if any pointer is NULL
+    if (bme680 == NULL || bme680->config.read_cb_8 == NULL || data == NULL) {
+        return BME680_ERROR;
     }
 
-    return bme680->read_cb_8(bme680, reg, data); // Read the register value from the BME680
+    return bme680->config.read_cb_8(bme680, reg, data);
 }
 
 static bool BME680_IsOversamplingValid(BME680_Oversampling oversampling)
