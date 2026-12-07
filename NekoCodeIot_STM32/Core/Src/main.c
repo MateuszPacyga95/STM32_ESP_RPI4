@@ -126,11 +126,16 @@ int main(void)
 
 
 
-  BME680_SetMode(&bme680, BME680_SLEEP_MODE);
-  BME680_SetHumidityOversampling(&bme680, BME680_OVERSAMPLING_4X);
-  BME680_SetTemperatureOversampling(&bme680, BME680_OVERSAMPLING_1X); // Set temperature oversampling to 1x
-  BME680_SetPressureOversampling(&bme680, BME680_OVERSAMPLING_4X); // Set pressure oversampling to 4x
-  BME680_SetMode(&bme680, BME680_FORCED_MODE); // Set BME680 to forced mode
+  if(BME680_SetMode(&bme680, BME680_SLEEP_MODE)  != BME680_OK ||
+     BME680_SetHumidityOversampling(&bme680, BME680_OVERSAMPLING_4X) != BME680_OK ||
+     BME680_SetTemperatureOversampling(&bme680, BME680_OVERSAMPLING_1X) != BME680_OK ||
+     BME680_SetPressureOversampling(&bme680, BME680_OVERSAMPLING_4X) != BME680_OK) {
+      // Handle configuration error
+      const char tx_bufferError[] = "BME680 configuration error\r\n";
+      HAL_UART_Transmit(&huart2,(uint8_t *)tx_bufferError,sizeof(tx_bufferError) - 1U, 100);
+      Error_Handler();
+  }
+
   HAL_Delay(108); // Wait for the sensor to settle after setting the mode
   BME680_ReadTemperature(&bme680, &temperature); // Read temperature from BME680
   /* USER CODE END 2 */
@@ -141,20 +146,31 @@ int main(void)
   {//TEST
 	 
     
-    BME680_SetMode(&bme680, BME680_FORCED_MODE); // Set BME680 to forced mode
-    HAL_Delay(108);
-    BME680_ReadTemperature(&bme680, &temperature); // Read temperature from BME680
-    BME680_ReadHumidity(&bme680, &hum); // Read temperature from BME680
-    BME680_ReadPressure(&bme680, &press); // Read temperature from BME680
-    BME680_ReadGasRaw(&bme680, &gas_raw); // Read gas resistance from BME680
-    int len = snprintf(tx_buffer, sizeof(tx_buffer),
-                   "TEMP:%lu\nHUM:%lu\nPRESS:%lu\nGAS:%lu\n",
-                   (unsigned long)temperature,
-                   (unsigned long)hum,
-                   (unsigned long)press,
-                   (unsigned long)gas_raw);
-    HAL_UART_Transmit(&huart2, (uint8_t *)tx_buffer, len, 100);
+    if(BME680_SetMode(&bme680, BME680_FORCED_MODE) != BME680_OK) { // Set BME680 to forced mode
+        const char tx_bufferError[] = "BME680 mode setting error\r\n";
+        HAL_UART_Transmit(&huart2, (uint8_t *)tx_bufferError, sizeof(tx_bufferError) - 1U, 100);
+        continue;
+    }
 
+    HAL_Delay(108);
+
+    
+    if (BME680_ReadTemperature(&bme680, &temperature) != BME680_OK ||
+        BME680_ReadHumidity(&bme680, &hum) != BME680_OK ||
+        BME680_ReadPressure(&bme680, &press) != BME680_OK ||
+        BME680_ReadGasRaw(&bme680, &gas_raw) != BME680_OK)
+    {
+        const char tx_bufferError[] = "BME680 read error\r\n";
+        HAL_UART_Transmit(&huart2, (uint8_t *)tx_bufferError, sizeof(tx_bufferError) - 1U, 100);
+        continue;
+    }
+
+    int len = snprintf(tx_buffer, sizeof(tx_buffer),  "TEMP:%ld\nHUM:%ld\nPRESS:%ld\nGAS:%lu\n", (long)temperature,
+                       (long)hum, (long)press, (unsigned long)gas_raw);
+    if (len > 0 && len < sizeof(tx_buffer))
+    {
+        HAL_UART_Transmit(&huart2, (uint8_t *)tx_buffer, len, 100);
+    }
 
 
 

@@ -54,7 +54,7 @@ static BME680_Status readSpi8bitRegister(BME680_HandleTypeDef *bme680,
         return BME680_ERROR;
     }
 
-    if (regAddress != BME680_REG_STATUS &&
+    if (
         BME680_OK != setSpiMemoryPage(spiHandle, regAddress)) {
         return BME680_ERROR;
     }
@@ -80,12 +80,13 @@ static BME680_Status readSpi8bitRegister(BME680_HandleTypeDef *bme680,
 static BME680_Status setSpiMemoryPage(SPI_HandleTypeDef *spiHandle,
                                       uint8_t regAddr)
 {
+    if (regAddr == BME680_REG_STATUS) {
+        return BME680_OK;
+    }
+
     uint8_t pageValue = BME680_SPI_MEM_PAGE0_VALUE;
 
-    /* Low-address registers are on SPI page 1. Chip ID is a page-0 exception. */
-    if (regAddr < 0x80U &&
-        regAddr != BME680_REG_ID &&
-        regAddr != BME680_REG_STATUS) {
+    if (regAddr < 0x80U) {
         pageValue = BME680_SPI_MEM_PAGE1_VALUE;
     }
 
@@ -102,8 +103,7 @@ static BME680_Status writeSpiRegister(BME680_HandleTypeDef *bme680,
         return BME680_ERROR;
     }
 
-    if (regAddr != BME680_REG_STATUS &&
-        BME680_OK != setSpiMemoryPage(spiHandle, regAddr)) {
+    if (BME680_OK != setSpiMemoryPage(spiHandle, regAddr)) {
         return BME680_ERROR;
     }
 
